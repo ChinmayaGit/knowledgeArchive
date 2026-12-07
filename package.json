@@ -1,0 +1,17 @@
+{
+  "name": "knowledge-archive",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm -w @knowledge-archive/web run dev",
+    "server": "npm run build && npm -w @knowledge-archive/server run start",
+    "dev:server": "npm -w @knowledge-archive/server run dev",
+    "build": "npm -w @knowledge-archive/web run build",
+    "test": "npm -w @knowledge-archive/web run test && npm -w @knowledge-archive/server run test",
+    "typecheck": "npm -w @knowledge-archive/web run typecheck && npm -w @knowledge-archive/server run typecheck"
+  }
+}

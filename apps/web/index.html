@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="theme-color" content="#070b14" />
+    <title>knowledgeArchive</title>
+    <script>
+      try {
+        // Renamed from Knowledge Universe: carry saved settings over to the new keys.
+        for (const k of ['ui', 'sync', 'cleanup-dummy-v1']) {
+          const old = localStorage.getItem('ku-' + k);
+          if (old !== null && localStorage.getItem('ka-' + k) === null) localStorage.setItem('ka-' + k, old);
+          localStorage.removeItem('ku-' + k);
+        }
+        localStorage.removeItem('ku-default-categories-v1');
+      } catch {}
+      try {
+        const t = JSON.parse(localStorage.getItem('ka-ui') || '{}')?.state?.theme;
+        if (t === 'light') document.documentElement.classList.remove('dark');
+      } catch {}
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
