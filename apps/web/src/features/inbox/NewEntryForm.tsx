@@ -101,7 +101,7 @@ export function NewEntryForm({ k, bare = false }: { k: Knowledge; bare?: boolean
 
         <section className="space-y-3 border-t border-line pt-4">
           <h3 className="text-xs font-semibold tracking-wide text-subtle uppercase">Organize <span className="font-normal normal-case">(all optional)</span></h3>
-          <ResourceProperties k={k} value={form.props} onChange={setProps} typePlaceholder="Auto-detect, or pick / add your own" />
+          <ResourceProperties k={k} value={form.props} onChange={setProps} typePlaceholder="Auto-detect, or pick / add your own" suggestDefaults />
         </section>
 
         <div className="flex flex-col-reverse gap-3 border-t border-line pt-4 sm:flex-row sm:items-center">

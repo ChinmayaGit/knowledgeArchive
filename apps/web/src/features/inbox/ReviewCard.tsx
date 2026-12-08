@@ -41,7 +41,7 @@ export function ReviewCard({ r, k }: { r: Resource; k: Knowledge }) {
         <input value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Title" className={`${inputClass} font-medium`} />
         <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={2} placeholder="Why did you save this?" aria-label="Notes" className={`${inputClass} resize-none`} />
         <div className="border-t border-line pt-3">
-          <ResourceProperties k={k} value={props} onChange={(p) => setProps((x) => ({ ...x, ...p }))} />
+          <ResourceProperties k={k} value={props} onChange={(p) => setProps((x) => ({ ...x, ...p }))} suggestDefaults />
         </div>
       </div>
       <div className="mt-5 flex justify-end gap-2 border-t border-line pt-4">

@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { Check, ChevronLeft, ChevronRight, Plus, Search, X } from 'lucide-react';
 import type { Category } from '@knowledge-archive/shared';
+import { ensureCategories, isSuggestedId, suggestedCategories } from '../lib/seed';
 import { CATEGORY_HEX } from '../lib/colors';
 import { cn } from '../lib/cn';
 import { useUI } from '../lib/store';
@@ -22,7 +23,13 @@ type Option =
  * "All of <name>" to file it under the category itself). Typing searches every level.
  * + creates a category, or a subcategory when one is open.
  */
-export function CategoryPicker({ k, value, onChange }: { k: Knowledge; value: string[]; onChange: (ids: string[]) => void }) {
+export function CategoryPicker({ k, value, onChange, suggestDefaults = false }: {
+  k: Knowledge;
+  value: string[];
+  onChange: (ids: string[]) => void;
+  /** Also offer the default categories the user doesn't have yet (Inbox only). Picked ones are created on save. */
+  suggestDefaults?: boolean;
+}) {
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -33,24 +40,30 @@ export function CategoryPicker({ k, value, onChange }: { k: Knowledge; value: st
   const closeTimer = useRef<number | undefined>(undefined);
   const openAddCategory = useUI((s) => s.openAddCategory);
 
+  // The user's categories, plus default suggestions when asked for.
+  const categories = useMemo(() => (suggestDefaults ? [...k.categories, ...suggestedCategories(k.categories)] : k.categories), [k.categories, suggestDefaults]);
+  const byId = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
+  const rootOf = (id: string) => { let c = byId.get(id); while (c?.parent_id) c = byId.get(c.parent_id); return c; };
+  const suggested = (c: Category) => isSuggestedId(c.id) && !k.categoryById.has(c.id);
+
   const subsOf = useMemo(() => {
     const m = new Map<string | null, Category[]>();
-    for (const c of k.categories) m.set(c.parent_id, [...(m.get(c.parent_id) ?? []), c]);
+    for (const c of categories) m.set(c.parent_id, [...(m.get(c.parent_id) ?? []), c]);
     for (const list of m.values()) list.sort((a, b) => a.position - b.position || a.name.localeCompare(b.name));
     return m;
-  }, [k.categories]);
-  const drilled = drill ? k.categoryById.get(drill) : undefined;
+  }, [categories]);
+  const drilled = drill ? byId.get(drill) : undefined;
   const q = query.trim().toLowerCase();
 
   const options = useMemo<Option[]>(() => {
     const asOption = (c: Category): Option => ({
       kind: 'category', c, subs: subsOf.get(c.id)?.length ?? 0,
-      parent: c.parent_id ? k.categoryById.get(c.parent_id)?.name ?? null : null,
+      parent: c.parent_id ? byId.get(c.parent_id)?.name ?? null : null,
     });
     if (q) {
       // Search every level, but only inside the open category if there is one.
-      const inScope = drill ? (c: Category) => { let x: Category | undefined = c; while (x) { if (x.parent_id === drill) return true; x = x.parent_id ? k.categoryById.get(x.parent_id) : undefined; } return false; } : () => true;
-      return k.categories
+      const inScope = drill ? (c: Category) => { let x: Category | undefined = c; while (x) { if (x.parent_id === drill) return true; x = x.parent_id ? byId.get(x.parent_id) : undefined; } return false; } : () => true;
+      return categories
         .filter((c) => inScope(c) && c.name.toLowerCase().includes(q))
         .sort((a, b) => Number(!!a.parent_id) - Number(!!b.parent_id) || a.name.localeCompare(b.name))
         .slice(0, 40)
@@ -58,7 +71,7 @@ export function CategoryPicker({ k, value, onChange }: { k: Knowledge; value: st
     }
     const list = (subsOf.get(drill) ?? []).map(asOption);
     return drilled ? [{ kind: 'self', c: drilled }, ...list] : list;
-  }, [q, drill, drilled, subsOf, k.categories, k.categoryById]);
+  }, [q, drill, drilled, subsOf, categories, byId]);
 
   const reset = () => { setQuery(''); setActive(0); setDrill(null); };
   const toggle = (id: string) => {
@@ -70,14 +83,17 @@ export function CategoryPicker({ k, value, onChange }: { k: Knowledge; value: st
     if (o.kind === 'category' && o.subs > 0) { setDrill(o.c.id); setQuery(''); setActive(0); inputRef.current?.focus(); return; }
     toggle(o.c.id);
   };
-  const create = () => {
+  const create = async () => {
     setOpen(false);
-    openAddCategory({ parentId: drill, name: query.trim(), onCreated: (id) => onChange([...value, id]) });
+    const name = query.trim();
     reset();
+    // A new subcategory under a suggested default needs that default to exist first.
+    const parentId = drill && isSuggestedId(drill) ? (await ensureCategories([drill]))[0] ?? null : drill;
+    openAddCategory({ parentId, name, onCreated: (id) => onChange([...value, id]) });
   };
   const back = () => { setDrill(drilled?.parent_id ?? null); setQuery(''); setActive(0); inputRef.current?.focus(); };
 
-  const dot = (c: Category) => CATEGORY_HEX[k.rootOf(c.id)?.color ?? c.color];
+  const dot = (c: Category) => CATEGORY_HEX[rootOf(c.id)?.color ?? c.color];
   const row = (i: number) => cn('flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm', i === active && 'bg-hover');
   const keep = (e: React.MouseEvent) => e.preventDefault();
 
@@ -86,11 +102,11 @@ export function CategoryPicker({ k, value, onChange }: { k: Knowledge; value: st
       {value.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           {value.map((id) => {
-            const c = k.categoryById.get(id);
+            const c = byId.get(id);
             if (!c) return null;
-            const color = CATEGORY_HEX[k.rootOf(id)?.color ?? c.color];
+            const color = CATEGORY_HEX[rootOf(id)?.color ?? c.color];
             return (
-              <span key={id} title={categoryPath(k, id)} className="inline-flex items-center gap-1 rounded-md py-0.5 pr-1 pl-2 text-xs font-medium" style={{ color, background: `${color}1f` }}>
+              <span key={id} title={k.categoryById.has(id) ? categoryPath(k, id) : c.name} className="inline-flex items-center gap-1 rounded-md py-0.5 pr-1 pl-2 text-xs font-medium" style={{ color, background: `${color}1f` }}>
                 {c.name}
                 <button type="button" onClick={() => onChange(value.filter((v) => v !== id))} aria-label={`Remove ${c.name}`} className="rounded p-0.5 hover:bg-black/10"><X size={12} /></button>
               </span>
@@ -150,6 +166,7 @@ export function CategoryPicker({ k, value, onChange }: { k: Knowledge; value: st
                   >
                     <span className="size-2 shrink-0 rounded-full" style={{ background: dot(o.c) }} />
                     <span className="truncate">{o.kind === 'self' ? `All of ${o.c.name}` : o.c.name}</span>
+                    {o.kind === 'category' && suggested(o.c) && <span className="shrink-0 rounded bg-hover px-1.5 text-[10px] text-subtle">default</span>}
                     {o.kind === 'category' && q && o.parent && <span className="truncate text-xs text-subtle">in {o.parent}</span>}
                     <span className="ml-auto flex shrink-0 items-center gap-1.5 text-xs text-subtle">
                       {selected && <Check size={14} className="text-accent" />}

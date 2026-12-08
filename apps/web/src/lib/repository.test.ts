@@ -164,3 +164,34 @@ describe('rename to knowledgeArchive', () => {
     expect(await moveFromOldDatabase()).toBe(0);
   });
 });
+
+describe('default categories as Inbox suggestions', () => {
+  it('are offered but not stored until an entry uses one', async () => {
+    const { suggestedCategories, ensureCategories } = await import('./seed');
+    await eraseAllData();
+    const offered = suggestedCategories(await live());
+    expect(offered.find((c) => c.name === 'Cars')?.id).toBe('default:lifestyle/cars');
+    expect(await live()).toHaveLength(0);
+
+    const res = await createEntry(entry({ title: 'SUV list', category_ids: ['default:lifestyle/cars'] }));
+    expect(res.ok && res.resource.status).toBe('approved');
+    const names = (await live()).map((c) => c.name).sort();
+    expect(names).toEqual(['Cars', 'Lifestyle']);
+    // Lifestyle now exists, so it is no longer suggested, but its other subcategories are, under the real one.
+    const again = suggestedCategories(await live());
+    expect(again.some((c) => c.name === 'Lifestyle')).toBe(false);
+    expect(again.find((c) => c.name === 'Travel')?.parent_id).toBe('default:lifestyle');
+    expect(await ensureCategories(['default:lifestyle/cars'])).toEqual(['default:lifestyle/cars']);
+  });
+
+  it('under a top-level category the user made with the same name', async () => {
+    const { suggestedCategories } = await import('./seed');
+    await eraseAllData();
+    const mine = await createCategory({ name: 'lifestyle', parentId: null, color: 'pink' });
+    if (!mine.ok) throw new Error();
+    const cars = suggestedCategories(await live()).find((c) => c.name === 'Cars')!;
+    expect(cars.parent_id).toBe(mine.category.id);
+    await createEntry(entry({ title: 'x', category_ids: [cars.id] }));
+    expect((await db.categories.get(cars.id))?.parent_id).toBe(mine.category.id);
+  });
+});

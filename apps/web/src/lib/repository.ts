@@ -1,6 +1,7 @@
 import { draftFromText, draftFromUrl, normalizeUrl, type CaptureDraft, type Category, type CategoryColor, type CustomField, type Resource, type ResourceType } from '@knowledge-archive/shared';
 import { db } from './db';
 import { newEntity, touch } from './entity';
+import { ensureCategories } from './seed';
 
 export type CaptureResult =
   | { ok: true; resource: Resource }
@@ -74,12 +75,14 @@ export function cleanFields(fields: CustomField[]): CustomField[] {
 export async function approveResource(id: string, decision: ReviewDecision): Promise<void> {
   const r = await db.resources.get(id);
   if (!r) return;
-  await db.resources.put(touch<Resource>(r, { ...decision, fields: cleanFields(decision.fields), status: 'approved' }));
+  const category_ids = await ensureCategories(decision.category_ids);
+  await db.resources.put(touch<Resource>(r, { ...decision, category_ids, fields: cleanFields(decision.fields), status: 'approved' }));
 }
 
 export async function updateResource(id: string, patch: Partial<Pick<Resource, 'title' | 'description' | 'notes' | keyof ResourceProps>>) {
   const r = await db.resources.get(id);
   if (!r) return;
+  if (patch.category_ids) patch = { ...patch, category_ids: await ensureCategories(patch.category_ids) };
   await db.resources.put(touch<Resource>(r, patch));
 }
 
@@ -129,6 +132,8 @@ export async function createEntry(entry: NewEntry): Promise<CaptureResult> {
     draft = draftFromText(entry.title || entry.description);
   }
   if (!draft) return { ok: false, reason: 'invalid', message: 'Add a link or a title first.' };
+  // Picked default categories become real ones now, not when they were suggested.
+  const category_ids = await ensureCategories(entry.category_ids);
 
   const resource: Resource = {
     ...newEntity(),
@@ -137,12 +142,12 @@ export async function createEntry(entry: NewEntry): Promise<CaptureResult> {
     source: entry.source?.trim() || draft.source,
     title: entry.title.trim() || draft.title,
     description: entry.description.trim() || draft.description,
-    status: entry.category_ids.length ? 'approved' : 'pending',
+    status: category_ids.length ? 'approved' : 'pending',
     notes: '',
     tags: entry.tags,
     tools: entry.tools,
     fields: cleanFields(entry.fields),
-    category_ids: entry.category_ids,
+    category_ids,
     last_opened_at: null,
   };
   await db.resources.add(resource);

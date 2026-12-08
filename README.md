@@ -2,6 +2,29 @@
 
 Personal knowledge platform: capture anything, organize it with your approval, and explore it as a connected map.
 
+## Screenshots
+
+### Home & Knowledge Map
+![Home dashboard](docs/images/home-dashboard.png)
+
+### Full-Screen Knowledge Map
+![Full-screen knowledge map](docs/images/knowledge-map-full.png)
+
+![Zoomed-in knowledge map branches](docs/images/knowledge-map-zoomed.png)
+
+### Capture & Inbox
+![Quick add to Inbox drawer](docs/images/quick-capture-drawer.png)
+
+![Inbox view](docs/images/inbox.png)
+
+### Explore by Tag & Categories
+![Explore knowledge by tag](docs/images/explore-by-tag.png)
+
+![Categories management](docs/images/categories.png)
+
+### Settings & Sync
+![Settings and device sync](docs/images/settings.png)
+
 ## Run
 ```bash
 npm install
@@ -35,4 +58,3 @@ Run the same server somewhere public with HTTPS. Any Node host works. For exampl
 Use HTTPS for anything outside your home network. The sync key is the only thing protecting your data.
 
 See [docs/PRD.md](docs/PRD.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/DATABASE.md](docs/DATABASE.md) and [docs/ROADMAP.md](docs/ROADMAP.md).
-# knowledgeArchive

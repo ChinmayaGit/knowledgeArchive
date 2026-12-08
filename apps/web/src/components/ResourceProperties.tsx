@@ -45,18 +45,20 @@ function Row({ label, hint, children }: { label: string; hint?: string; children
  * by the New form, the review card and the detail view. Only category affects filing;
  * everything else is optional.
  */
-export function ResourceProperties({ k, value, onChange, fieldsMode = 'live', typePlaceholder = 'Pick or add a type' }: {
+export function ResourceProperties({ k, value, onChange, fieldsMode = 'live', typePlaceholder = 'Pick or add a type', suggestDefaults = false }: {
   k: Knowledge;
   value: ResourceProps;
   onChange: (patch: Partial<ResourceProps>) => void;
   fieldsMode?: 'live' | 'blur';
   typePlaceholder?: string;
+  /** Offer default categories in the category dropdown (Inbox only). */
+  suggestDefaults?: boolean;
 }) {
   const s = useSuggestions(k);
   return (
     <div className="space-y-3">
       <Row label="Category">
-        <CategoryPicker k={k} value={value.category_ids} onChange={(category_ids) => onChange({ category_ids })} />
+        <CategoryPicker k={k} value={value.category_ids} onChange={(category_ids) => onChange({ category_ids })} suggestDefaults={suggestDefaults} />
       </Row>
       <Row label="Type">
         <TokenInput single ariaLabel="Type" icon={<Shapes size={14} />} value={value.type ? [value.type] : []} onChange={(v) => onChange({ type: v[0] ?? '' })} options={s.types} labelFor={typeLabel} placeholder={typePlaceholder} />

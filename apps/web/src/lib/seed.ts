@@ -178,6 +178,65 @@ export async function addDefaultCategories(): Promise<number> {
   });
 }
 
+// ── Default categories as Inbox suggestions ─────────────────────────────────
+
+export const isSuggestedId = (id: string) => id.startsWith('default:');
+
+/**
+ * Default categories the user doesn't have yet, offered in the Inbox category
+ * dropdown. They are not stored: picking one and saving creates it (see
+ * ensureCategories). A suggested subcategory of a top-level category the user
+ * already has (matched by name) hangs under that real category.
+ */
+export function suggestedCategories(live: Category[]): Category[] {
+  const key = (n: string) => n.trim().toLowerCase();
+  const out: Category[] = [];
+  const at = new Date(0).toISOString();
+  const base = { created_at: at, updated_at: at, deleted_at: null, revision: 0 };
+  let position = 1000;
+  for (const group of STARTER) {
+    const real = live.find((c) => !c.parent_id && key(c.name) === key(group.name));
+    const parentId = real?.id ?? defaultId(group.name);
+    if (!real) out.push({ ...base, id: parentId, name: group.name, parent_id: null, color: group.color, position: position++ });
+    const siblings = real ? live.filter((c) => c.parent_id === real.id) : [];
+    group.children.forEach((name, i) => {
+      if (siblings.some((c) => key(c.name) === key(name))) return;
+      out.push({ ...base, id: defaultId(group.name, name), name, parent_id: parentId, color: real?.color ?? group.color, position: 1000 + i });
+    });
+  }
+  return out;
+}
+
+/**
+ * Turns picked suggestions into real categories, creating the parent too when
+ * needed (or bringing back one deleted earlier). Returns the ids to save, in order.
+ */
+export async function ensureCategories(ids: string[]): Promise<string[]> {
+  if (!ids.some(isSuggestedId)) return ids;
+  return db.transaction('rw', db.categories, async () => {
+    const all = await db.categories.toArray();
+    const live = all.filter((c) => !c.deleted_at);
+    const byId = new Map(all.map((c) => [c.id, c]));
+    const suggestions = new Map(suggestedCategories(live).map((c) => [c.id, c]));
+    const created = new Map<string, Category>();
+    const materialize = (id: string): string => {
+      const existing = byId.get(id);
+      if (existing && !existing.deleted_at) return id;
+      if (created.has(id)) return id;
+      const s = suggestions.get(id);
+      if (!s) return id;
+      const parent_id = s.parent_id ? materialize(s.parent_id) : null;
+      const siblings = live.filter((c) => c.parent_id === parent_id).length + [...created.values()].filter((c) => c.parent_id === parent_id).length;
+      const fields = { name: s.name, parent_id, color: s.color, position: siblings };
+      created.set(id, existing ? touch<Category>(existing, { ...fields, deleted_at: null, merged_into: null }) : { ...newEntity(new Date(), id), ...fields });
+      return id;
+    };
+    const out = ids.map(materialize).filter((id) => byId.has(id) || created.has(id));
+    await db.categories.bulkPut([...created.values()]);
+    return [...new Set(out)];
+  });
+}
+
 /** Erases every item and category on this device (and, through sync, on the others). */
 export async function eraseAllData(): Promise<void> {
   await deleteEverything();
